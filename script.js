@@ -3,7 +3,7 @@
   Este arquivo controla uma simulação didática. Ele não executa Dart/Flutter.
 */
 
-const missions = [
+const missionDefinitions = [
   {
     id: "variavel",
     title: "Uma caixa com etiqueta",
@@ -118,7 +118,7 @@ const missions = [
       suffix: '!");',
       placeholder: "$nome",
       ariaLabel: "Trecho de interpolação",
-      correct: ["$nome"]
+      correct: ["$nome", "${nome}"]
     },
     hints: [
       "Você quer inserir uma variável dentro de uma frase, não digitar “Nina” de novo.",
@@ -131,7 +131,7 @@ const missions = [
       const value = String(answer || "").trim();
       if (!value) return fail("Falta o pedaço que conecta a frase à variável.");
       if (value === "nome") return fail("Está perto: sem o <code>$</code>, o Dart leria “nome” como texto comum. Falta o símbolo de interpolação.");
-      if (value === "$nome") return pass("Perfeito. <code>$nome</code> será trocado pelo valor guardado na variável quando o Dart executar a linha.");
+      if (this.activity.correct.includes(value)) return pass("Perfeito. O Dart vai colocar o valor guardado em <code>nome</code> dentro da frase.");
       if (value.indexOf("Nina") !== -1) return fail("A frase até ficaria parecida, mas o objetivo é ela mudar junto com a variável. Use <code>$nome</code>.");
       return fail("Confira o nome da variável e o símbolo <code>$</code>. A resposta esperada é curta.");
     }
@@ -170,10 +170,15 @@ const missions = [
     previewTitle: "A conta do painel",
     preview: '<div class="output-label">META 5 · FEITAS 2</div><div class="output-value">3 missões faltam</div><p>É uma prévia do raciocínio. O número foi calculado no exemplo, não por um compilador dentro desta página.</p>',
     evaluate: function (answer) {
-      const code = String(answer || "").replace(/\/\/.*$/gm, "");
-      if (!/\bint\s+faltam\s*=/.test(code)) return fail("Você já tem meta e feitas. Agora crie a variável <code>int faltam</code> para guardar o resultado.");
-      if (!/^\s*int\s+faltam\s*=\s*meta\s*-\s*feitas\s*;\s*$/m.test(code)) return fail("A variável existe, mas falta uma linha completa com a conta certa: <code>int faltam = meta - feitas;</code>.");
-      if (!/^\s*print\s*\(\s*faltam\s*\)\s*;\s*$/m.test(code)) return fail("A conta está pronta. Em uma nova linha, peça que o programa mostre o resultado com <code>print(faltam);</code>.");
+      const code = String(answer || "").replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g, " ");
+      const initial = code.match(/^\s*int\s+meta\s*=\s*5\s*;\s*int\s+feitas\s*=\s*2\s*;/);
+      if (!initial) return fail("Comece com os dois valores do exercício: <code>int meta = 5;</code> e <code>int feitas = 2;</code>.");
+      const solution = code.slice(initial[0].length);
+      const calculation = solution.match(/^\s*int\s+faltam\s*=\s*meta\s*-\s*feitas\s*;/);
+      if (!calculation) return fail("Depois dos valores iniciais, escreva a conta: <code>int faltam = meta - feitas;</code>.");
+      if (!/^\s*print\s*\(\s*faltam\s*\)\s*;\s*$/.test(solution.slice(calculation[0].length))) {
+        return fail("Finalize a tentativa com <code>print(faltam);</code> logo depois da conta.");
+      }
       return pass("Boa leitura de código: você calculou o que falta e pediu para enxergar esse valor. A prévia mostra o resultado esperado, 3.");
     }
   },
@@ -294,18 +299,10 @@ const missions = [
     instruction: "Clique na tarefa que seria devolvida por <code>tarefas[0]</code>. Olhe o número pequeno de cada cartão.",
     activity: {
       type: "list",
-      items: [
-        { value: "revisar", index: 0, label: "Revisar para a prova" },
-        { value: "leitura", index: 1, label: "Ler duas páginas" },
-        { value: "resumo", index: 2, label: "Fazer um resumo" }
-      ],
-      declaration: [
-        "List<String> tarefas = [",
-        '  "Revisar para a prova",',
-        '  "Ler duas páginas",',
-        '  "Fazer um resumo",',
-        "];"
-      ].join("\n"),
+      items: studyTasks.map(function (task, index) {
+        return { value: task.id, index: index, label: task.label };
+      }),
+      declaration: dartTasks,
       correct: "revisar"
     },
     hints: [
@@ -314,7 +311,11 @@ const missions = [
       "A resposta é “Revisar para a prova”, marcada com [0]."
     ],
     previewTitle: "A lista por trás dos cartões",
-    preview: '<div class="output-label">LIST&lt;STRING&gt; TAREFAS</div><div class="data-list"><div><span>[0] Revisar para a prova</span><code>String</code><strong>1º</strong></div><div><span>[1] Ler duas páginas</span><code>String</code><strong>2º</strong></div><div><span>[2] Fazer um resumo</span><code>String</code><strong>3º</strong></div></div><p>O primeiro item visual tem índice <code>0</code>. Esse detalhe aparece em várias linguagens.</p>',
+    preview: '<div class="output-label">LIST&lt;STRING&gt; TAREFAS</div><div class="data-list">' +
+      studyTasks.map(function (task, index) {
+        return '<div><span>[' + index + '] ' + escapeHTML(task.label) + '</span><code>String</code><strong>' + (index + 1) + 'º</strong></div>';
+      }).join("") +
+      '</div><p>O primeiro item visual tem índice <code>0</code>. No próximo exemplo Flutter, essa lista aparece na tela.</p>',
     evaluate: function (answer) {
       if (!answer) return fail("Clique em um dos cartões para escolher uma posição da lista.");
       if (answer === "revisar") return pass("Isso! A primeira tarefa tem índice 0. É estranho só na primeira vez; depois vira um reflexo.");
@@ -327,7 +328,7 @@ const missions = [
     level: "FLUTTER · BASE",
     format: "LER UMA ÁRVORE",
     goal: "Reconhecer o widget que organiza uma tela.",
-    intro: "Chegou a ponte para o Flutter. Em Flutter, tudo na interface é um widget: texto, botão, espaço e até a estrutura geral da tela. Eles ficam encaixados como uma árvore.",
+    intro: "Vamos começar pela tela. Textos, botões e espaços são peças que o Flutter chama de widgets. Elas se encaixam como os galhos de uma árvore.",
     conceptTitle: "De fora para dentro",
     conceptDescription: "O código começa em main(), chama runApp() e entrega um widget principal. MaterialApp prepara o aplicativo Material; Scaffold organiza uma página com áreas como AppBar e body.",
     explanation: [
@@ -410,7 +411,7 @@ const missions = [
     level: "FLUTTER · LAYOUT",
     format: "MONTAR LAYOUT",
     goal: "Escolher um layout vertical.",
-    intro: "Uma tela tem mais de uma coisa: título, número de missões e botão. Para decidir como essas peças ficam lado a lado ou uma abaixo da outra, usamos widgets de layout.",
+    intro: "A primeira tela vai mostrar um título e uma mensagem logo abaixo. Para decidir onde cada peça aparece, usamos widgets de layout.",
     conceptTitle: "Column organiza de cima para baixo",
     conceptDescription: "Column empilha seus children na vertical. Row deixa as peças lado a lado. Os dois nomes são literais: column é coluna; row é linha.",
     explanation: [
@@ -419,7 +420,7 @@ const missions = [
       ["children: [ ... ]", "É a lista de widgets que ficará dentro de Column ou Row."],
       ["mainAxisAlignment", "Pode controlar como os filhos se distribuem no eixo principal."]
     ],
-    instruction: "O painel precisa mostrar três cartões um abaixo do outro. Clique no widget de layout que representa essa escolha. A miniatura ao lado muda só como simulação visual.",
+    instruction: "Escolha o widget que coloca o título e a mensagem um abaixo do outro. Teste as opções na miniatura.",
     activity: {
       type: "layout",
       options: ["Column", "Row", "Stack"],
@@ -430,62 +431,76 @@ const missions = [
       "Row seria útil se os cartões precisassem ficar na mesma linha.",
       "Para empilhar verticalmente, use Column."
     ],
-    previewTitle: "Três blocos do Meu Painel",
-    preview: '<div class="phone-mini"><div class="phone-mini-top"></div><div class="phone-appbar">Meu Painel</div><div class="phone-mini-content centered">Uma <code>Column</code> pode empilhar o título, o progresso e um botão.</div></div><p>O desenho é ilustrativo. No app real, os filhos ficariam dentro de <code>children: [ ... ]</code>.</p>',
+    previewTitle: "A primeira tela do painel",
+    preview: '<div class="phone-mini"><div class="phone-mini-top"></div><div class="phone-appbar">Meu Painel</div><div class="phone-mini-content centered"><strong>Minhas metas de estudo</strong><br>Suas missões vão aparecer aqui.</div></div><p>No exemplo Flutter, a <code>Column</code> coloca os dois textos na ordem em que aparecem em <code>children</code>.</p>',
     evaluate: function (answer) {
       if (!answer) return fail("Clique em uma opção de layout para testar sua escolha.");
-      if (answer === "Column") return pass("Isso. <code>Column</code> coloca os filhos em uma coluna vertical, perfeito para esses cartões.");
+      if (answer === "Column") return pass("Isso. <code>Column</code> coloca o título acima da mensagem. Você já tem as peças para testar a primeira tela.");
       if (answer === "Row") return fail("<code>Row</code> coloca os itens lado a lado. Olhe a miniatura: o pedido é empilhar, não alinhar na mesma linha.");
       return fail("<code>Stack</code> sobrepõe widgets. Ela é útil em casos especiais, mas não é a forma mais direta de criar uma lista vertical.");
     }
   },
   {
     id: "estado",
-    title: "Um botão que muda a tela",
+    title: "Marque uma missão como feita",
     level: "FLUTTER · INTERAÇÃO",
     format: "SIMULAR ESTADO",
-    goal: "Entender o aviso setState.",
-    intro: "Para fechar nosso painel, falta interação: a pessoa toca no botão e o número de missões feitas aumenta. Um valor pode mudar; a tela também precisa saber que deve ser desenhada outra vez.",
+    goal: "Atualizar a tarefa e o progresso com setState.",
+    intro: "Marque uma tarefa na prévia. O número de missões feitas aumenta e a barra avança. Ao desmarcar, os dois voltam ao valor anterior. Vamos ver como o Flutter faz isso.",
     conceptTitle: "setState avisa o Flutter",
-    conceptDescription: "Quando uma tela precisa mudar, o objeto State ligado a um StatefulWidget chama setState. Dentro do callback, o valor muda; depois, o Flutter agenda um novo desenho do que depende desse valor.",
+    conceptDescription: "O painel guarda quais tarefas estão marcadas. Quando alguém toca em uma caixa, setState avisa o Flutter para mostrar a nova marcação, a nova contagem e a barra atualizada.",
     explanation: [
-      ["StatefulWidget", "É usado quando a interface pode mudar enquanto o app está aberto."],
-      ["onPressed", "É a função que roda quando alguém toca no botão."],
-      ["feitas++", "Aumenta o valor de feitas em 1."],
-      ["setState(() { ... })", "O callback altera o valor, e setState avisa o Flutter para redesenhar a tela."]
+      ["StatefulWidget", "O painel tem informações que mudam enquanto o app está aberto."],
+      ["onChanged", "Recebe o novo valor quando alguém marca ou desmarca a caixa."],
+      ["concluidas[indice]", "Guarda se a tarefa daquela posição está marcada."],
+      ["setState(() { ... })", "Guarde a mudança entre as chaves para que o Flutter atualize a tela."]
     ],
-    instruction: "Escolha a linha que deve ficar dentro de <code>onPressed</code>. Depois experimente o botão da prévia: ele é uma simulação em JavaScript, não Flutter rodando.",
+    instruction: "Experimente marcar e desmarcar uma tarefa. Depois escolha o trecho que guarda a mudança e atualiza a tela.",
     activity: {
       type: "state",
       choices: [
         { value: "print", label: '<code>print("feito");</code>' },
-        { value: "increment", label: "<code>feitas++;</code>" },
-        { value: "setstate", label: "<code>setState(() { feitas++; });</code>" }
+        { value: "increment", label: "<code>concluidas[indice] = marcada == true;</code>" },
+        { value: "setstate", label: "<code>setState(() { concluidas[indice] = marcada == true; });</code>" }
       ],
       correct: "setstate"
     },
     hints: [
-      "A variável precisa aumentar, mas a questão também pede que a interface seja atualizada.",
-      "Só <code>feitas++</code> muda o número; ainda falta avisar a tela para redesenhar.",
-      "Use <code>setState(() { feitas++; });</code> dentro de onPressed."
+      "Procure o código que guarda se a tarefa foi marcada ou desmarcada.",
+      "Você precisa avisar o Flutter para mostrar a nova contagem e atualizar a barra.",
+      "Coloque a mudança em <code>concluidas[indice]</code> dentro de <code>setState</code>."
     ],
-    previewTitle: "Prévia de uma mudança de estado",
-    preview: '<div class="output-label">BOTÃO + ESTADO</div><div class="message-preview">A contagem pode mudar sem trocar de tela.</div><p>O botão interativo acima é uma simulação deste site. Em Flutter real, o papel de redesenhar seria do <code>setState</code>.</p>',
+    previewTitle: "O que muda quando você marca uma tarefa",
+    preview: '<p>A caixa guarda o estado da tarefa. O painel conta quantas caixas estão marcadas e divide esse número pelo total para calcular o tamanho da barra.</p>',
     evaluate: function (answer) {
-      if (!answer) return fail("Escolha uma linha para colocar dentro de <code>onPressed</code>.");
+      if (!answer) return fail("Escolha o trecho que deve ficar dentro de <code>onChanged</code>.");
       if (answer === "print") return fail("Esse print só deixa um recado no console; ele não muda a quantidade de missões nem atualiza a interface.");
-      if (answer === "increment") return fail("Você encontrou a mudança do número, mas falta chamar <code>setState</code> para avisar que a interface precisa ser redesenhada.");
-      return pass("Fechou a trilha com uma ideia importante: o callback de <code>setState</code> muda o dado, e o Flutter recebe o aviso para redesenhar a parte afetada.");
+      if (answer === "increment") return fail("Esse trecho guarda a marcação. Use <code>setState</code> para o Flutter mostrar a mudança na tela.");
+      return pass("Isso. A marcação muda dentro de <code>setState</code> e o painel mostra a nova contagem e a nova barra.");
     }
   }
 ];
 
-const STORAGE_KEY = "flutter-lab-progresso-v3";
+const missions = flutterStages.flatMap(function (stage) {
+  return stage.missionIds.map(function (id, index) {
+    const definition = missionDefinitions.find(function (mission) { return mission.id === id; });
+    return { ...definition, stage: stage, checkpoint: index === stage.missionIds.length - 1 };
+  });
+});
+
+const LEGACY_STORAGE_KEY = "flutter-lab-progresso-v3";
+const STORAGE_PREFIX = "flutter-lab-progresso-v4:";
+const SAVED_FIELDS = ["answers", "drafts", "hints"];
+const panelStage = flutterStages[flutterStages.length - 1];
+const compactLayout = window.matchMedia("(max-width: 820px)");
 const $ = function (selector) {
   return document.querySelector(selector);
 };
 
 const elements = {
+  start: $("#start-tutorial"),
+  stages: $("#route-steps"),
+  missionMenu: $("#mission-menu"),
   nav: $("#lesson-nav"),
   progressLabel: $("#progress-label"),
   progressBar: $("#progress-bar"),
@@ -515,8 +530,18 @@ const elements = {
   next: $("#next-button"),
   workspace: $(".workspace"),
   final: $("#final-card"),
+  finalCompleted: $("#final-completed"),
+  finalTitle: $("#final-title"),
+  exampleExplanation: $("#example-explanation"),
+  exampleExpected: $("#example-expected"),
+  showExample: $("#show-example"),
+  continueStage: $("#continue-stage"),
+  returnToLesson: $("#return-button"),
   restart: $("#restart-button"),
-  resetProgress: $("#reset-progress")
+  resetProgress: $("#reset-progress"),
+  copyCode: $("#copy-code"),
+  copyStatus: $("#copy-status"),
+  flutterSource: $("#flutter-source")
 };
 
 function defaultState() {
@@ -529,26 +554,49 @@ function defaultState() {
   };
 }
 
-function loadState() {
+function progressKey(field, missionId) {
+  return STORAGE_PREFIX + field + (missionId ? ":" + missionId : "");
+}
+
+function readStored(key, fallback) {
+  const value = localStorage.getItem(key);
+  if (value === null) return fallback;
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (!saved || typeof saved !== "object") return defaultState();
-    const known = missions.map(function (mission) { return mission.id; });
-    return {
-      active: Number.isInteger(saved.active) && saved.active >= 0 && saved.active < missions.length ? saved.active : 0,
-      completed: Array.isArray(saved.completed) ? saved.completed.filter(function (id) { return known.indexOf(id) !== -1; }) : [],
-      answers: saved.answers && typeof saved.answers === "object" ? saved.answers : {},
-      drafts: saved.drafts && typeof saved.drafts === "object" ? saved.drafts : {},
-      hints: saved.hints && typeof saved.hints === "object" ? saved.hints : {}
-    };
+    return JSON.parse(value);
   } catch (error) {
-    return defaultState();
+    return fallback;
   }
 }
 
-let state = loadState();
+function loadState() {
+  try {
+    const legacy = readStored(LEGACY_STORAGE_KEY, null) || {};
+    const stored = defaultState();
+    const savedActive = readStored(progressKey("active"), legacy.active);
+    // Older versions stored the mission's position in missionDefinitions.
+    const activeId = Number.isInteger(savedActive) ? missionDefinitions[savedActive]?.id : savedActive;
+    const activeIndex = missions.findIndex(function (mission) { return mission.id === activeId; });
+    if (activeIndex >= 0) stored.active = activeIndex;
+
+    missions.forEach(function (mission) {
+      const id = mission.id;
+      const wasCompleted = Array.isArray(legacy.completed) && legacy.completed.includes(id);
+      if (readStored(progressKey("completed", id), wasCompleted) === true) stored.completed.push(id);
+      SAVED_FIELDS.forEach(function (field) {
+        const value = readStored(progressKey(field, id), legacy[field]?.[id]);
+        if (value != null) stored[field][id] = value;
+      });
+    });
+    return stored;
+  } catch (error) {
+    return null;
+  }
+}
+
+let state = loadState() || defaultState();
 let currentMission = state.active;
 let savedTimer = null;
+let pendingActivitySync = false;
 
 function normalise(value) {
   return String(value || "").trim().toLowerCase();
@@ -579,10 +627,10 @@ function isComplete(mission) {
   return state.completed.indexOf(mission.id) !== -1;
 }
 
-function saveState(showIndicator) {
+function saveProgress(field, value, missionId, showIndicator = true) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    if (showIndicator !== false) {
+    localStorage.setItem(progressKey(field, missionId), JSON.stringify(value));
+    if (showIndicator) {
       elements.savedIndicator.textContent = "Salvo";
       elements.savedIndicator.classList.add("show");
       window.clearTimeout(savedTimer);
@@ -596,20 +644,50 @@ function saveState(showIndicator) {
   }
 }
 
+function renderStages() {
+  flutterStages.forEach(function (stage, index) {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.innerHTML = '<span aria-hidden="true">' + (index + 1) + '</span>' + escapeHTML(stage.label);
+    const firstMission = missions.findIndex(function (mission) { return mission.stage === stage; });
+    button.addEventListener("click", function () { showMission(firstMission, true); });
+    item.append(button);
+    elements.stages.append(item);
+  });
+}
+
+function updateMissionMenu() {
+  elements.missionMenu.open = !compactLayout.matches;
+}
+
+function studyProgressLabel(completed) {
+  return completed + " de " + studyTasks.length + " missões feitas";
+}
+
+function renderHeroPreview() {
+  const completed = studyTasks.filter(function (task) { return task.done; }).length;
+  $("#hero-progress-label").textContent = studyProgressLabel(completed);
+  const progress = $("#hero-progress");
+  progress.max = studyTasks.length;
+  progress.value = completed;
+  $("#hero-tasks").innerHTML = studyTasks.map(function (task) {
+    const mark = task.done ? "✓" : "";
+    const status = task.done ? "Feita" : "A fazer";
+    return '<li><span class="phone-task-mark' + (task.done ? ' done' : '') + '" aria-hidden="true">' + mark + '</span>' +
+      '<span class="sr-only">' + status + ': </span>' + escapeHTML(task.label) + '</li>';
+  }).join("");
+}
+
 function renderNav() {
-  elements.nav.replaceChildren();
   missions.forEach(function (mission, index) {
     const button = document.createElement("button");
-    const complete = isComplete(mission);
     button.type = "button";
-    button.className = "lesson-tab" + (index === currentMission ? " active" : "") + (complete ? " complete" : "");
-    button.setAttribute("aria-current", index === currentMission ? "step" : "false");
-    button.setAttribute("aria-label", "Missão " + (index + 1) + ": " + mission.title + (complete ? ", concluída" : ""));
+    button.className = "lesson-tab";
 
     const number = document.createElement("span");
     number.className = "tab-number";
     number.setAttribute("aria-hidden", "true");
-    number.textContent = complete ? "✓" : String(index + 1).padStart(2, "0");
 
     const label = document.createElement("span");
     label.className = "tab-label";
@@ -617,9 +695,26 @@ function renderNav() {
 
     button.append(number, label);
     button.addEventListener("click", function () {
-      showMission(index, false);
+      showMission(index, true);
     });
     elements.nav.append(button);
+  });
+}
+
+function updateNav() {
+  const currentStage = missionAt(currentMission).stage;
+  flutterStages.forEach(function (stage, index) {
+    elements.stages.children[index].firstElementChild.setAttribute("aria-current", stage === currentStage ? "step" : "false");
+  });
+  missions.forEach(function (mission, index) {
+    const button = elements.nav.children[index];
+    const complete = isComplete(mission);
+    const active = index === currentMission;
+    button.classList.toggle("active", active);
+    button.classList.toggle("complete", complete);
+    button.setAttribute("aria-current", active ? "step" : "false");
+    button.setAttribute("aria-label", "Missão " + (index + 1) + ": " + mission.title + (complete ? ", concluída" : ""));
+    button.firstElementChild.textContent = complete ? "✓" : String(index + 1).padStart(2, "0");
   });
 }
 
@@ -650,6 +745,8 @@ function updateProgress() {
   elements.progressLabel.textContent = state.completed.length + " de " + missions.length + " missões concluídas";
   elements.progressBar.style.width = percent + "%";
   elements.progressTrack.setAttribute("aria-valuenow", String(percent));
+  const finished = state.completed.length === missions.length;
+  elements.finalCompleted.classList.toggle("hidden", !finished || elements.final.dataset.stage !== panelStage.id);
 }
 
 function scrollBehavior() {
@@ -657,6 +754,11 @@ function scrollBehavior() {
     return "auto";
   }
   return "smooth";
+}
+
+function focusSection(section) {
+  section.focus({ preventScroll: true });
+  section.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
 }
 
 function clearFeedback() {
@@ -697,14 +799,27 @@ function updateCompletion(mission) {
     elements.completion.classList.remove("is-complete");
   }
   elements.next.disabled = !complete;
-  elements.next.textContent = currentMission === missions.length - 1 ? "Ver conclusão" : "Próxima missão";
+  elements.next.textContent = mission.checkpoint ? mission.stage.action : "Próxima missão";
 }
 
 function getAnswer(mission) {
   if (mission.activity.type === "code") {
-    return state.drafts[mission.id] || mission.activity.starter;
+    return state.drafts[mission.id] ?? mission.activity.starter;
   }
-  return state.answers[mission.id];
+  return answerFor(mission, mission.activity.start);
+}
+
+function selectAnswer(mission, button, value) {
+  state.answers[mission.id] = value;
+  saveProgress("answers", value, mission.id);
+  clearFeedback();
+  const previous = button.parentElement.querySelector('[aria-pressed="true"]');
+  if (previous && previous !== button) {
+    previous.setAttribute("aria-pressed", "false");
+    previous.classList.remove("selected");
+  }
+  button.setAttribute("aria-pressed", "true");
+  button.classList.add("selected");
 }
 
 function answerFor(mission, defaultValue) {
@@ -723,7 +838,7 @@ function renderFill(mission) {
   const input = $("#fill-answer");
   input.addEventListener("input", function () {
     state.answers[mission.id] = input.value;
-    saveState();
+    saveProgress("answers", input.value, mission.id);
     clearFeedback();
   });
 }
@@ -750,7 +865,7 @@ function renderMatch(mission) {
       const data = saved && typeof saved === "object" ? saved : {};
       data[select.dataset.match] = select.value;
       state.answers[mission.id] = data;
-      saveState();
+      saveProgress("answers", data, mission.id);
       clearFeedback();
     });
   });
@@ -772,10 +887,7 @@ function renderChoice(mission) {
   elements.activityPanel.innerHTML = html;
   elements.activityPanel.querySelectorAll("[data-choice]").forEach(function (button) {
     button.addEventListener("click", function () {
-      state.answers[mission.id] = button.dataset.choice;
-      saveState();
-      clearFeedback();
-      renderChoice(mission);
+      selectAnswer(mission, button, button.dataset.choice);
     });
   });
 }
@@ -789,7 +901,7 @@ function renderCode(mission) {
   const editor = $("#code-editor");
   editor.addEventListener("input", function () {
     state.drafts[mission.id] = editor.value;
-    saveState();
+    saveProgress("drafts", editor.value, mission.id);
     clearFeedback();
   });
 }
@@ -797,10 +909,6 @@ function renderCode(mission) {
 function renderOrder(mission) {
   const activity = mission.activity;
   const order = Array.isArray(answerFor(mission, null)) ? answerFor(mission, null) : activity.start.slice();
-  if (!Array.isArray(state.answers[mission.id])) {
-    state.answers[mission.id] = order.slice();
-    saveState(false);
-  }
   elements.activityPanel.innerHTML =
     '<div class="order-list" aria-label="Blocos para ordenar">' +
     order.map(function (id, index) {
@@ -809,16 +917,22 @@ function renderOrder(mission) {
     "</div><p class=\"activity-note\">Os botões permitem ordenar sem precisar arrastar, inclusive pelo teclado.</p>";
   elements.activityPanel.querySelectorAll("[data-move]").forEach(function (button) {
     button.addEventListener("click", function () {
-      const next = state.answers[mission.id].slice();
+      const restoreFocus = document.activeElement === button;
+      const next = order.slice();
       const position = Number(button.dataset.index);
       const target = button.dataset.move === "up" ? position - 1 : position + 1;
       const temporary = next[position];
       next[position] = next[target];
       next[target] = temporary;
       state.answers[mission.id] = next;
-      saveState();
+      saveProgress("answers", next, mission.id);
       clearFeedback();
       renderOrder(mission);
+      if (restoreFocus) {
+        const selector = '[data-index="' + target + '"]:enabled';
+        const control = $(selector + '[data-move="' + button.dataset.move + '"]') || $(selector);
+        control.focus({ preventScroll: true });
+      }
     });
   });
 }
@@ -837,10 +951,7 @@ function renderList(mission) {
     "</div>";
   elements.activityPanel.querySelectorAll("[data-list]").forEach(function (button) {
     button.addEventListener("click", function () {
-      state.answers[mission.id] = button.dataset.list;
-      saveState();
-      clearFeedback();
-      renderList(mission);
+      selectAnswer(mission, button, button.dataset.list);
     });
   });
 }
@@ -856,10 +967,7 @@ function renderTree(mission) {
     "</div>";
   elements.activityPanel.querySelectorAll("[data-tree]").forEach(function (button) {
     button.addEventListener("click", function () {
-      state.answers[mission.id] = button.dataset.tree;
-      saveState();
-      clearFeedback();
-      renderTree(mission);
+      selectAnswer(mission, button, button.dataset.tree);
     });
   });
 }
@@ -891,7 +999,7 @@ function renderBuilder(mission) {
       const data = saved && typeof saved === "object" ? saved : {};
       data[select.dataset.builder] = select.value;
       state.answers[mission.id] = data;
-      saveState();
+      saveProgress("answers", data, mission.id);
       clearFeedback();
     });
   });
@@ -906,45 +1014,68 @@ function renderLayout(mission) {
       const selected = answer === option;
       return '<button class="widget-option' + (selected ? " selected" : "") + '" type="button" aria-pressed="' + String(selected) + '" data-layout="' + escapeHTML(option) + '">' + escapeHTML(option) + "</button>";
     }).join("") +
-    '</div><div class="layout-sketch" aria-label="Miniatura da organização escolhida"><header>Meu Painel</header><div class="sketch-content ' + direction + '"><span class="sketch-card">Meta</span><span class="sketch-card">Progresso</span><span class="sketch-card">Botão</span></div></div></div>';
+    '</div><div class="layout-sketch" aria-label="Miniatura da organização escolhida"><header>Meu Painel</header><div class="sketch-content ' + direction + '"><span class="sketch-card">Título</span><span class="sketch-card">Mensagem</span></div></div></div>';
   elements.activityPanel.querySelectorAll("[data-layout]").forEach(function (button) {
     button.addEventListener("click", function () {
-      state.answers[mission.id] = button.dataset.layout;
-      saveState();
-      clearFeedback();
-      renderLayout(mission);
+      const layout = button.dataset.layout;
+      selectAnswer(mission, button, layout);
+      $(".sketch-content").className = "sketch-content " + layout.toLowerCase();
     });
   });
 }
 
 function renderState(mission) {
   const answer = answerFor(mission, "");
-  const countState = state.drafts[mission.id] && typeof state.drafts[mission.id] === "object" ? state.drafts[mission.id] : { count: 2 };
-  const count = Number.isFinite(countState.count) ? countState.count : 2;
+  const saved = state.drafts[mission.id];
+  const initialCount = studyTasks.filter(function (task) { return task.done; }).length;
+  let additional = Number.isFinite(saved?.count) ? Math.max(0, Math.floor(saved.count) - initialCount) : 0;
+  const checked = studyTasks.map(function (task, index) {
+    const value = saved?.checked?.[index];
+    if (typeof value === "boolean") return value;
+    if (task.done) return true;
+    if (!additional) return false;
+    additional -= 1;
+    return true;
+  });
   elements.activityPanel.innerHTML =
-    '<div class="state-simulator"><div><div class="missing-line">onPressed: () {<br>&nbsp;&nbsp;___<br>}</div><div class="choice-list" role="group" aria-label="Linha para atualizar o estado" style="margin-top: 10px;">' +
+    '<div class="state-simulator"><div><div class="missing-line">onChanged: (marcada) {<br>&nbsp;&nbsp;___<br>}</div><div class="choice-list" role="group" aria-label="Código para atualizar o estado">' +
     mission.activity.choices.map(function (choice, index) {
       const selected = answer === choice.value;
       return '<button class="choice-option' + (selected ? " selected" : "") + '" type="button" aria-pressed="' + String(selected) + '" data-state-choice="' + escapeHTML(choice.value) + '"><span class="choice-badge">' + String.fromCharCode(65 + index) + '</span><span>' + choice.label + "</span></button>";
     }).join("") +
-    '</div></div><div class="state-phone"><header>Meu Painel</header><div class="state-count" id="state-count">' + count + '</div><p>missões feitas</p><button class="state-button" id="simulate-button" type="button">Marcar uma como feita</button></div></div><p class="activity-note">Este botão responde de verdade no navegador com JavaScript só para ilustrar a mudança visual. Ele não é uma execução de Flutter.</p>';
+    '</div></div><div class="state-phone"><header>Meu Painel</header><p class="state-title">Minhas metas de estudo</p>' +
+    '<p id="state-count" aria-live="polite"></p><progress id="state-progress" class="study-progress" aria-label="Progresso das missões"></progress>' +
+    '<p id="state-remaining"></p><fieldset class="state-tasks"><legend class="sr-only">Tarefas de estudo</legend>' +
+    studyTasks.map(function (task, index) {
+      return '<label class="state-task"><input type="checkbox" data-state-task="' + index + '"' +
+        (checked[index] ? ' checked' : '') + '> ' + escapeHTML(task.label) + '</label>';
+    }).join("") +
+    '</fieldset></div></div><p class="activity-note">A prévia usa JavaScript. Ao fim da etapa, você pode testar o painel em Flutter.</p>';
 
   elements.activityPanel.querySelectorAll("[data-state-choice]").forEach(function (button) {
     button.addEventListener("click", function () {
-      state.answers[mission.id] = button.dataset.stateChoice;
-      saveState();
-      clearFeedback();
-      renderState(mission);
+      selectAnswer(mission, button, button.dataset.stateChoice);
     });
   });
-  $("#simulate-button").addEventListener("click", function () {
-    const nextState = state.drafts[mission.id] && typeof state.drafts[mission.id] === "object" ? state.drafts[mission.id] : { count: 2 };
-    nextState.count = (Number(nextState.count) || 0) + 1;
-    state.drafts[mission.id] = nextState;
-    saveState();
-    const countNode = $("#state-count");
-    countNode.textContent = String(nextState.count);
+  const progress = $("#state-progress");
+  progress.max = studyTasks.length;
+  function updateStudyProgress() {
+    const completed = checked.filter(Boolean).length;
+    const remaining = studyTasks.length - completed;
+    $("#state-count").textContent = studyProgressLabel(completed);
+    $("#state-remaining").textContent = remaining === 0 ? "Meta alcançada!" : "Missões restantes: " + remaining;
+    progress.value = completed;
+  }
+  elements.activityPanel.querySelectorAll("[data-state-task]").forEach(function (input) {
+    input.addEventListener("change", function () {
+      checked[Number(input.dataset.stateTask)] = input.checked;
+      const nextState = { checked: checked.slice() };
+      state.drafts[mission.id] = nextState;
+      saveProgress("drafts", nextState, mission.id);
+      updateStudyProgress();
+    });
   });
+  updateStudyProgress();
 }
 
 function renderActivity(mission) {
@@ -961,12 +1092,15 @@ function renderActivity(mission) {
 }
 
 function showMission(index, moveFocus) {
+  const mission = missionAt(index);
   currentMission = index;
   state.active = index;
-  saveState(false);
-  const mission = missionAt(index);
+  saveProgress("active", mission.id, null, false);
+  elements.final.classList.add("hidden");
+  elements.workspace.classList.remove("hidden");
 
-  elements.kicker.textContent = "MISSÃO " + String(index + 1).padStart(2, "0") + " DE " + missions.length;
+  const stageNumber = flutterStages.indexOf(mission.stage) + 1;
+  elements.kicker.textContent = "Etapa " + stageNumber + " · " + mission.stage.label + " · Missão " + (index + 1) + " de " + missions.length;
   elements.title.textContent = mission.title;
   elements.level.textContent = mission.level;
   elements.intro.textContent = mission.intro;
@@ -984,14 +1118,12 @@ function showMission(index, moveFocus) {
   clearFeedback();
   updateHint(mission);
   updateCompletion(mission);
-  renderNav();
+  updateNav();
   updateProgress();
 
   if (moveFocus) {
-    elements.card.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
-    window.setTimeout(function () {
-      elements.card.focus({ preventScroll: true });
-    }, 350);
+    if (compactLayout.matches) elements.missionMenu.open = false;
+    focusSection(elements.card);
   }
 }
 
@@ -999,11 +1131,13 @@ function checkCurrentMission() {
   const mission = missionAt(currentMission);
   const result = mission.evaluate(getAnswer(mission));
   if (result.ok) {
-    if (!isComplete(mission)) state.completed.push(mission.id);
-    saveState();
+    if (!isComplete(mission)) {
+      state.completed.push(mission.id);
+      saveProgress("completed", true, mission.id);
+    }
     setFeedback("success", result.message + " Você pode continuar quando quiser.");
     updateCompletion(mission);
-    renderNav();
+    updateNav();
     updateProgress();
   } else {
     setFeedback("error", result.message + " Tente ajustar a resposta ou abra uma dica.");
@@ -1015,7 +1149,7 @@ function showNextHint() {
   const seen = Math.min(Number(state.hints[mission.id] || 0), mission.hints.length);
   if (seen < mission.hints.length) {
     state.hints[mission.id] = seen + 1;
-    saveState();
+    saveProgress("hints", seen + 1, mission.id);
   }
   updateHint(mission);
 }
@@ -1024,7 +1158,8 @@ function resetCurrentActivity() {
   const mission = missionAt(currentMission);
   delete state.answers[mission.id];
   delete state.drafts[mission.id];
-  saveState();
+  saveProgress("answers", null, mission.id, false);
+  saveProgress("drafts", null, mission.id);
   clearFeedback();
   renderActivity(mission);
 }
@@ -1032,33 +1167,108 @@ function resetCurrentActivity() {
 function goNext() {
   const mission = missionAt(currentMission);
   if (!isComplete(mission)) return;
-  if (currentMission < missions.length - 1) {
-    showMission(currentMission + 1, true);
-    return;
+  const nextIndex = currentMission + 1;
+  if (mission.checkpoint) {
+    showExample(mission.stage, nextIndex < missions.length ? nextIndex : null);
+  } else {
+    showMission(nextIndex, true);
   }
+}
+
+function showExample(stage, nextIndex = null) {
+  elements.final.dataset.stage = stage.id;
+  elements.finalTitle.textContent = stage.action;
+  elements.exampleExplanation.textContent = stage.explanation;
+  elements.exampleExpected.textContent = stage.expected;
+  elements.flutterSource.textContent = stage.source;
+  elements.flutterSource.closest("details").open = false;
+  elements.continueStage.classList.toggle("hidden", nextIndex === null);
+  elements.continueStage.onclick = nextIndex === null ? null : function () { showMission(nextIndex, true); };
   elements.workspace.classList.add("hidden");
   elements.final.classList.remove("hidden");
-  elements.final.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
+  elements.copyStatus.textContent = "";
+  updateProgress();
+  focusSection(elements.final);
+}
+
+async function copyFlutterCode() {
+  try {
+    await navigator.clipboard.writeText(elements.flutterSource.textContent);
+    elements.copyStatus.textContent = "Código copiado.";
+  } catch (error) {
+    elements.flutterSource.closest("details").open = true;
+    window.getSelection().selectAllChildren(elements.flutterSource);
+    elements.copyStatus.textContent = "Código selecionado. Use a opção Copiar do navegador.";
+  }
 }
 
 function restartEverything() {
-  const confirmed = window.confirm("Recomeçar vai apagar respostas, rascunhos e o progresso salvo neste navegador. Quer continuar?");
-  if (!confirmed) return;
+  if (!window.confirm("Apagar todas as respostas, rascunhos e missões concluídas neste navegador?")) return;
+  try {
+    localStorage.removeItem(LEGACY_STORAGE_KEY);
+    missions.forEach(function (mission) {
+      ["completed", ...SAVED_FIELDS].forEach(function (field) {
+        localStorage.removeItem(progressKey(field, mission.id));
+      });
+    });
+  } catch (error) {
+    elements.savedIndicator.textContent = "Não salvo";
+    elements.savedIndicator.classList.add("show");
+  }
   state = defaultState();
-  currentMission = 0;
-  saveState();
-  elements.final.classList.add("hidden");
-  elements.workspace.classList.remove("hidden");
   showMission(0, true);
+}
+
+function syncProgress() {
+  const stored = loadState();
+  if (!stored) return;
+  const mission = missionAt(currentMission);
+  const id = mission.id;
+  const activityChanged = JSON.stringify([state.answers[id], state.drafts[id]]) !==
+    JSON.stringify([stored.answers[id], stored.drafts[id]]);
+
+  pendingActivitySync = activityChanged && elements.activityPanel.contains(document.activeElement);
+  if (pendingActivitySync) {
+    stored.answers[id] = state.answers[id];
+    stored.drafts[id] = state.drafts[id];
+  }
+  state = stored;
+  if (activityChanged && !pendingActivitySync) {
+    renderActivity(mission);
+    clearFeedback();
+  }
+  updateHint(mission);
+  updateCompletion(mission);
+  updateNav();
+  updateProgress();
 }
 
 elements.check.addEventListener("click", checkCurrentMission);
 elements.hint.addEventListener("click", showNextHint);
 elements.resetActivity.addEventListener("click", resetCurrentActivity);
 elements.next.addEventListener("click", goNext);
-elements.restart.addEventListener("click", restartEverything);
-if (elements.resetProgress) {
-  elements.resetProgress.addEventListener("click", restartEverything);
-}
+elements.start.addEventListener("click", function (event) {
+  event.preventDefault();
+  showMission(currentMission, true);
+});
+elements.showExample.addEventListener("click", function () { showExample(panelStage); });
+elements.returnToLesson.addEventListener("click", function () { showMission(currentMission, true); });
+elements.restart.addEventListener("click", function () { showMission(0, true); });
+elements.resetProgress.addEventListener("click", restartEverything);
+elements.copyCode.addEventListener("click", copyFlutterCode);
+elements.activityPanel.addEventListener("focusout", function (event) {
+  if (pendingActivitySync && !elements.activityPanel.contains(event.relatedTarget)) {
+    window.setTimeout(syncProgress, 0);
+  }
+});
+window.addEventListener("storage", function (event) {
+  if (event.storageArea !== localStorage || event.key === progressKey("active")) return;
+  if (event.key === null || event.key === LEGACY_STORAGE_KEY || event.key.startsWith(STORAGE_PREFIX)) syncProgress();
+});
 
+compactLayout.addEventListener("change", updateMissionMenu);
+updateMissionMenu();
+renderHeroPreview();
+renderStages();
+renderNav();
 showMission(currentMission, false);
